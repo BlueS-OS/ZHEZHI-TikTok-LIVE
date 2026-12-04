@@ -646,6 +646,44 @@ input[type="range"] {
   box-shadow: none;
 }
 
+.input-prefix.wide span {
+  width: auto;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.platform-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 10px;
+  color: var(--muted-2);
+  font-size: 12px;
+}
+
+.platform-status::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted-2);
+}
+
+.platform-status[data-state="connected"] { color: var(--green); }
+.platform-status[data-state="connected"]::before {
+  background: var(--green);
+  box-shadow: 0 0 10px rgba(114, 192, 168, 0.7);
+}
+
+.platform-status[data-state="connecting"],
+.platform-status[data-state="reconnecting"] { color: var(--gold); }
+.platform-status[data-state="connecting"]::before,
+.platform-status[data-state="reconnecting"]::before { background: var(--gold); }
+
+.platform-status[data-state="error"] { color: #e6a2a2; }
+.platform-status[data-state="error"]::before { background: #d96b6b; }
+
 .hint {
   margin-top: 8px;
   color: var(--muted-2);
@@ -1106,6 +1144,13 @@ input[type="range"] {
 .tag.gold {
   background: rgba(216, 166, 87, 0.14);
   color: var(--gold);
+}
+
+.tag.platform {
+  background: rgba(114, 192, 168, 0.14);
+  color: var(--green);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
 }
 
 .suggestions-card {

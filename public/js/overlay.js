@@ -1,5 +1,6 @@
 import { showAlertVideo } from "./alert-video.js";
 import { setInteractionConfig, setVotes, showInteraction, clearInteractions } from "./interactions.js";
+import { applyOverlayTheme } from "./overlay-theme.js";
 
 const $ = (selector) => document.querySelector(selector);
 const params = new URLSearchParams(location.search);
@@ -72,6 +73,7 @@ function visible(key) {
 function applyConfig(next) {
   if (!next) return;
   config = next;
+  applyOverlayTheme(next.overlay);
   document.body.classList.toggle("hide-alerts", !visible("alerts"));
   document.body.classList.toggle("hide-chat", !visible("chat"));
   document.body.classList.toggle("hide-captions", !visible("captions"));
@@ -204,6 +206,7 @@ function addChatLine(event) {
   who.className = "who";
   who.textContent = event.user?.name || "alguien";
   who.style.setProperty("--hue", String(hash(event.user?.name || "alguien") % 360));
+  if (/^#[0-9a-f]{6}$/i.test(event.user?.color || "")) who.style.color = event.user.color;
 
   const what = document.createElement("span");
   what.className = "what";
@@ -249,12 +252,12 @@ function handleEvent(event) {
       if (visible("alerts") && config.alerts.like) pushAlert("like", event);
       break;
     case "gift":
-      if (
-        visible("alerts") &&
-        config.alerts.gift &&
-        Number(event.diamonds || 0) >= Number(config.overlay.giftMinDiamonds || 0)
-      ) {
-        pushAlert("gift", event);
+      if (visible("alerts") && config.alerts.gift) {
+        const diamonds = Number(event.diamonds || 0);
+        const minimum = Number(config.overlay.giftMinDiamonds || 0);
+        // Twitch y Kick no usan diamantes: si no hay valor, no se puede filtrar por él.
+        const passesMinimum = diamonds > 0 ? diamonds >= minimum : event.platform === "twitch" || event.platform === "kick";
+        if (passesMinimum) pushAlert("gift", event);
       }
       break;
     case "follow":
@@ -360,8 +363,10 @@ function showAlert({ kind, event }) {
 
     const eyebrow = document.createElement("div");
     eyebrow.className = "alert-eyebrow";
-    eyebrow.textContent =
+    const baseLabel =
       kind === "gift" ? "Regalo" : kind === "follow" ? "Nuevo seguidor" : kind === "subscribe" ? "Nueva suscripción" : kind === "like" ? "Me gusta" : "Ha compartido";
+    const platformLabel = event.platform === "twitch" ? "Twitch" : event.platform === "kick" ? "Kick" : "";
+    eyebrow.textContent = platformLabel ? `${baseLabel} · ${platformLabel}` : baseLabel;
 
     const name = document.createElement("div");
     name.className = "alert-name";

@@ -1,3 +1,5 @@
+import { applyOverlayTheme } from "./overlay-theme.js";
+
 const $ = (selector) => document.querySelector(selector);
 const preview = new URLSearchParams(location.search).get("preview") === "1";
 if (preview) document.body.classList.add("preview");
@@ -138,6 +140,7 @@ function update() {
 function applyConfig(next) {
   if (!next) return;
   config = next;
+  applyOverlayTheme(next.overlay);
   document.body.classList.toggle("performance", Boolean(config.overlay?.performance));
   update();
 }

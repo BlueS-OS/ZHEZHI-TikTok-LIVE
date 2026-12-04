@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Zhezhi · asistente para TikTok LIVE</title>
+  <title>Zhezhi · asistente para TikTok, Twitch y Kick</title>
   <meta name="theme-color" content="#070f14">
   <meta name="color-scheme" content="dark">
   <link rel="icon" type="image/svg+xml" href="/assets/zhezhi-mark.svg">
@@ -72,7 +72,7 @@
         <span class="dot" id="side-dot"></span>
         <span id="side-status">Desconectado</span>
       </div>
-      <small>v0.1.4 · solo en tu PC</small>
+      <small>v0.2.0 · solo en tu PC</small>
     </div>
   </aside>
 
@@ -156,6 +156,44 @@
               <span id="session-room">Sin sala</span>
               <button class="btn tiny ghost" id="btn-reset-session">Reiniciar contadores</button>
             </div>
+          </div>
+        </div>
+
+        <div class="grid two">
+          <div class="card">
+            <div class="card-eyebrow">Twitch</div>
+            <h2>Conectar el chat de Twitch</h2>
+            <label class="field" for="twitch-channel-input">Canal de Twitch</label>
+            <div class="input-prefix wide">
+              <span>twitch.tv/</span>
+              <input id="twitch-channel-input" data-setting="twitch.channel" autocomplete="off" spellcheck="false" placeholder="tucanal">
+            </div>
+            <div class="row gap connect-actions">
+              <button class="btn primary" id="btn-twitch-connect">Conectar</button>
+              <button class="btn ghost" id="btn-twitch-disconnect" hidden>Desconectar</button>
+            </div>
+            <p class="platform-status" id="twitch-status" data-state="idle">Desconectado</p>
+            <div class="alert warn" id="twitch-error" hidden></div>
+            <p class="hint">El chat se lee de forma anónima. Para que Zhezhi pueda responder, guarda un usuario bot y un token OAuth con <code>chat:edit</code> en Ajustes.</p>
+            <label class="switch"><input type="checkbox" data-setting="twitch.autoConnect"><span>Conectar solo al arrancar</span></label>
+          </div>
+
+          <div class="card">
+            <div class="card-eyebrow">Kick</div>
+            <h2>Conectar el chat de Kick</h2>
+            <label class="field" for="kick-channel-input">Canal de Kick</label>
+            <div class="input-prefix wide">
+              <span>kick.com/</span>
+              <input id="kick-channel-input" data-setting="kick.channel" autocomplete="off" spellcheck="false" placeholder="tucanal">
+            </div>
+            <div class="row gap connect-actions">
+              <button class="btn primary" id="btn-kick-connect">Conectar</button>
+              <button class="btn ghost" id="btn-kick-disconnect" hidden>Desconectar</button>
+            </div>
+            <p class="platform-status" id="kick-status" data-state="idle">Desconectado</p>
+            <div class="alert warn" id="kick-error" hidden></div>
+            <p class="hint">El chat se lee en tiempo real, con suscripciones, regalos y hosts. Para responder necesitas un token de la API de Kick con <code>chat:write</code> en Ajustes.</p>
+            <label class="switch"><input type="checkbox" data-setting="kick.autoConnect"><span>Conectar solo al arrancar</span></label>
           </div>
         </div>
 
@@ -374,7 +412,7 @@
             <div class="overlay-preview">
               <iframe src="/overlay.html?preview=1" title="Vista previa del overlay" loading="lazy"></iframe>
             </div>
-            <p class="hint">La vista previa se conecta al mismo directo. Si no hay eventos, usa los botones de prueba.</p>
+            <p class="hint">La vista previa se conecta al mismo directo. Su fondo oscuro simula una escena: no se envía a OBS. Si no hay eventos, usa los botones de prueba.</p>
           </div>
         </div>
 
@@ -450,6 +488,28 @@
               <button class="chip" data-preset="clean">Limpio abajo</button>
               <button class="chip" data-preset="compact">Compacto</button>
               <button class="chip" data-preset="show">Espectáculo</button>
+            </div>
+            <div class="top-gap">
+              <h3>Colores y brillo</h3>
+              <label class="switch"><input type="checkbox" data-setting="overlay.customColors"><span>Usar colores personalizados en todos los overlays</span></label>
+              <div class="row gap wrap">
+                <label class="field inline">Acentos y detalles <input type="color" data-setting="overlay.accentColor"></label>
+                <label class="field inline">Texto principal (excepto chat) <input type="color" data-setting="overlay.textColor"></label>
+              </div>
+              <div class="row gap wrap">
+                <label class="field inline">Fondo de las tarjetas
+                  <select data-setting="overlay.backgroundMode">
+                    <option value="default">Predeterminado</option>
+                    <option value="transparent">Transparente</option>
+                    <option value="color">Color sólido</option>
+                  </select>
+                </label>
+                <label class="field inline" id="overlay-background-color-field">Color de fondo
+                  <input type="color" data-setting="overlay.backgroundColor">
+                </label>
+              </div>
+              <label class="switch"><input type="checkbox" data-setting="overlay.textGlow"><span>Brillo suave en las letras</span></label>
+              <p class="hint">El fondo cambia las tarjetas y las filas interiores de alertas, chat, subtítulos, me gusta, metas y tops; el resto de la fuente sigue transparente para no tapar el juego. En el chat cada usuario conserva su propio color y los mensajes se ven blancos. Evita texto oscuro sobre fondos oscuros; el brillo se reduce en modo rendimiento.</p>
             </div>
             <label class="switch top-gap"><input type="checkbox" data-setting="overlay.performance"><span>Modo rendimiento (menos blur y animaciones)</span></label>
           </div>
@@ -773,6 +833,24 @@
               <label class="field">Modelo de VoiceStudio
                 <input data-setting="tts.voiceStudioModel" placeholder="tts-1 (motor activo)">
               </label>
+              <label class="field">Idioma de la voz de VoiceStudio
+                <select data-setting="tts.voiceStudioLanguage">
+                  <option value="auto">Automático (motor activo)</option>
+                  <option value="es">Español</option><option value="en">Inglés</option>
+                  <option value="pt">Portugués</option><option value="fr">Francés</option>
+                  <option value="de">Alemán</option><option value="it">Italiano</option>
+                  <option value="ja">Japonés</option><option value="ko">Coreano</option>
+                  <option value="zh">Chino</option><option value="ar">Árabe</option>
+                  <option value="ru">Ruso</option><option value="hi">Hindi</option>
+                </select>
+              </label>
+              <p class="hint">Indica al motor cómo pronunciar el texto; no traduce los mensajes. Algunos modelos no admiten todos los idiomas.</p>
+              <div class="range-row">
+                <label for="voicestudio-steps">Refinamiento de voz</label>
+                <input id="voicestudio-steps" type="range" min="16" max="64" step="8" data-setting="tts.voiceStudioSteps">
+                <output data-for="tts.voiceStudioSteps">16</output>
+              </div>
+              <p class="hint">16 pasadas es el valor normal; 32 puede mejorar la voz en motores compatibles y 64 tarda más. Depende del modelo y del equipo: en un directo, más pasadas pueden retrasar comentarios y alertas; algunos motores no usan este ajuste. Prueba primero con «Probar voz».</p>
               <label class="field">Puerto local de VoiceStudio
                 <input type="number" min="1024" max="65535" data-setting="tts.voiceStudioPort">
               </label>
@@ -981,6 +1059,37 @@
 
         <div class="grid two">
           <div class="card">
+            <div class="card-eyebrow">Twitch</div>
+            <h2>Credenciales del bot</h2>
+            <label class="field">Usuario del bot
+              <input id="twitch-bot" data-setting="twitch.botUsername" autocomplete="off" spellcheck="false" placeholder="tu_cuenta_bot">
+            </label>
+            <label class="field">Token OAuth
+              <div class="copy-row">
+                <input type="password" id="twitch-token" placeholder="Sin token (solo lectura)" autocomplete="off">
+                <button class="btn tiny ghost" data-clear="twitch">Borrar</button>
+              </div>
+            </label>
+            <button class="btn" data-save-platform="twitch">Guardar token de Twitch</button>
+            <p class="hint">El chat se lee de forma anónima. Para responder o enviar sugerencias, usa una cuenta bot y un token con el permiso <code>chat:edit</code>. Genera el token con un generador OAuth de Twitch; nunca lo compartas.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-eyebrow">Kick</div>
+            <h2>Token de la API</h2>
+            <label class="field">Token de acceso
+              <div class="copy-row">
+                <input type="password" id="kick-token" placeholder="Sin token (solo lectura)" autocomplete="off">
+                <button class="btn tiny ghost" data-clear="kick">Borrar</button>
+              </div>
+            </label>
+            <button class="btn" data-save-platform="kick">Guardar token de Kick</button>
+            <p class="hint">El chat y los eventos se leen en tiempo real sin token. Para responder necesitas un token de la API de Kick con el permiso <code>chat:write</code>, creado en tu cuenta de desarrollador de Kick.</p>
+          </div>
+        </div>
+
+        <div class="grid two">
+          <div class="card">
             <div class="card-eyebrow">Overlay</div>
             <h2>Enlaces</h2>
             <p class="hint">El overlay se sirve en <code id="overlay-base"></code>. Si cambias el puerto, vuelve aquí a copiar las URLs.</p>
@@ -1001,7 +1110,7 @@
               <li><code>config.json</code> sí guarda tu sesión y claves: no lo compartas.</li>
               <li>La voz usa Edge o Windows; el texto sale de tu equipo solo si eliges Edge.</li>
             </ul>
-            <p class="hint">Versión <span id="version-label">0.1.4</span> · Node <span id="node-label">—</span></p>
+            <p class="hint">Versión <span id="version-label">0.2.0</span> · Node <span id="node-label">—</span></p>
           </div>
         </div>
 
@@ -1009,7 +1118,7 @@
           <div class="card">
             <div class="card-eyebrow">Copia de seguridad</div>
             <h2>Exportar e importar ajustes</h2>
-            <p class="hint">El archivo incluye la configuración visual, metas, reglas y preferencias. Nunca incluye la clave de firma, la cookie de sesión ni la clave de IA.</p>
+            <p class="hint">El archivo incluye la configuración visual, metas, reglas y preferencias. Nunca incluye la clave de firma, la cookie de sesión, la clave de IA ni los tokens de Twitch o Kick.</p>
             <div class="row gap wrap">
               <button class="btn" id="btn-export-config">Exportar configuración</button>
               <button class="btn ghost" id="btn-import-config">Importar archivo…</button>

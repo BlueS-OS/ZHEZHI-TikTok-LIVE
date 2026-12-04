@@ -208,6 +208,7 @@ export class VoiceEngine {
         options.rate,
         options.volume,
         spoken,
+        ...(provider === "voicestudio" ? [options.voiceStudioSteps ?? 16, options.voiceStudioLanguage ?? "auto"] : []),
       ]),
     );
     const ext = provider === "edge" ? "mp3" : "wav";
@@ -282,6 +283,8 @@ export class VoiceEngine {
       port: options.voiceStudioPort,
       model: options.voiceStudioModel,
       voice: options.voiceStudioVoice,
+      steps: options.voiceStudioSteps,
+      language: options.voiceStudioLanguage,
       rate: options.rate,
     });
     const tmp = `${filePath}.tmp`;

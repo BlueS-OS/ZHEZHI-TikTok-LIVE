@@ -1,9 +1,9 @@
 {
   "name": "zhezhi",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Zhezhi: asistente local para TikTok LIVE Studio, chat, alertas y voz.",
+  "description": "Zhezhi: asistente local para directos en TikTok, Twitch y Kick con chat, alertas y voz.",
   "engines": {
     "node": ">=20"
   },

@@ -1,3 +1,5 @@
+import { applyOverlayTheme } from "./overlay-theme.js";
+
 const board = new URLSearchParams(location.search).get("board");
 if (board === "likes" || board === "gifts") document.body.classList.add(`only-${board}`);
 
@@ -64,7 +66,12 @@ function update(stats) {
 async function load() {
   try {
     const response = await fetch("/api/state", { headers: { "X-Directo": "1" } });
-    if (response.ok) update((await response.json()).stats);
+    if (response.ok) {
+      const state = await response.json();
+      update(state.stats);
+      applyOverlayTheme(state.config?.overlay);
+      document.body.classList.toggle("performance", state.config?.overlay?.performance === true);
+    }
   } catch { /* Conserva el último estado hasta reconectar. */ }
 }
 
@@ -76,6 +83,10 @@ function connect() {
     let data;
     try { data = JSON.parse(message.data); } catch { return; }
     if (data.type === "stats") update(data.stats);
+    if (data.type === "settings") {
+      applyOverlayTheme(data.config?.overlay);
+      document.body.classList.toggle("performance", data.config?.overlay?.performance === true);
+    }
     if (data.type === "reset") update({ topLikers: [], topGifters: [] });
   });
   ws.addEventListener("close", () => {

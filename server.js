@@ -22,6 +22,8 @@ import { applyEvent, createStats, statsSnapshot } from "./src/stats.js";
 import { buildSummary, summaryPrompt } from "./src/summary.js";
 import { VoiceEngine, chatSpeechText } from "./src/tts.js";
 import { TikTokManager } from "./src/tiktok.js";
+import { TwitchManager } from "./src/twitch.js";
+import { KickManager } from "./src/kick.js";
 import { Demo } from "./src/demo.js";
 import { checkService } from "./src/diagnostics.js";
 import { voiceStudioVoices } from "./src/voicestudio.js";
@@ -33,7 +35,7 @@ import { createMobRulesState, hasActiveGiftMobRule, matchMobRules } from "./src/
 import { shouldAnnounceLike } from "./src/like-alert.js";
 import { socialAnnouncement } from "./src/voice-announcements.js";
 
-const VERSION = "0.1.4";
+const VERSION = "0.2.0";
 const PUBLIC_DIR = path.join(ROOT, "public");
 const MAX_EVENTS = 400;
 const MAX_SUGGESTIONS = 50;
@@ -56,12 +58,14 @@ let clients = new Set();
 let statsTimer = null;
 let actualPort = config.port;
 let paused = false;
-let autoReplyWarned = false;
-let wasConnected = false;
+const autoReplyWarned = new Set();
+let wasAnyConnected = false;
 let lastLikeAlertAt = 0;
 let lastJoinSpeechAt = 0;
 
 const manager = new TikTokManager(log);
+const twitch = new TwitchManager(log);
+const kick = new KickManager(log);
 const voice = new VoiceEngine({ dir: TTS_DIR, log });
 const demo = new Demo((event) => handleEvent(event, { demo: true }), log);
 const alertAudio = new AlertAudioStore(path.join(ROOT, "data", "alerts"));
@@ -71,12 +75,65 @@ const alertVideo = new AlertVideoStore(path.join(ROOT, "data", "alert-videos"));
 /* Utilidades                                                          */
 /* ------------------------------------------------------------------ */
 
+const PLATFORM_LABELS = { tiktok: "TikTok", twitch: "Twitch", kick: "Kick" };
+
+function managerFor(platform) {
+  if (platform === "twitch") return twitch;
+  if (platform === "kick") return kick;
+  return manager;
+}
+
+function platformSnapshots() {
+  return {
+    tiktok: manager.snapshot(),
+    twitch: twitch.snapshot(),
+    kick: kick.snapshot(),
+  };
+}
+
+function anyPlatformConnected() {
+  return ["tiktok", "twitch", "kick"].some(
+    (platform) => managerFor(platform).snapshot().state === "connected",
+  );
+}
+
+function canAutoReply(platform) {
+  if (platform === "twitch") return Boolean(config.twitch.botUsername && config.twitch.oauthToken);
+  if (platform === "kick") return Boolean(config.kick.accessToken);
+  return Boolean(config.tiktok.signApiKey && config.tiktok.sessionId);
+}
+
+function autoReplyWarning(platform) {
+  if (platform === "twitch") {
+    return "Las respuestas automáticas en Twitch necesitan un usuario bot y un token OAuth con chat:edit. Se muestran como sugerencia.";
+  }
+  if (platform === "kick") {
+    return "Las respuestas automáticas en Kick necesitan un token de acceso con chat:write. Se muestran como sugerencia.";
+  }
+  return "Las respuestas automáticas de TikTok necesitan clave de Euler Stream y cookie sessionid. Se muestran como sugerencia.";
+}
+
+function ownUsernameFor(platform) {
+  if (platform === "twitch") return String(config.twitch.botUsername || "").replace(/^@+/, "").toLowerCase();
+  if (platform === "tiktok") return String(config.tiktok.username || "").replace(/^@+/, "").toLowerCase();
+  return "";
+}
+
+function resolveReplyPlatform(requested) {
+  if (requested === "tiktok" || requested === "twitch" || requested === "kick") return requested;
+  const connected = ["tiktok", "twitch", "kick"].filter(
+    (platform) => managerFor(platform).snapshot().state === "connected",
+  );
+  return connected.length === 1 ? connected[0] : "tiktok";
+}
+
 function publicState() {
   return {
     version: VERSION,
     node: process.version,
     config: publicConfig(config),
     status: manager.snapshot(),
+    platforms: platformSnapshots(),
     stats: statsSnapshot(stats),
     votes: interactionSnapshot(interactions),
     minecraftOnline: minecraft.online(),
@@ -149,7 +206,7 @@ function resetSession(notify = true) {
   replyState.sent.length = 0;
   replyState.aiSent.length = 0;
   replyState.once.clear();
-  autoReplyWarned = false;
+  autoReplyWarned.clear();
   lastLikeAlertAt = 0;
   lastJoinSpeechAt = 0;
   if (notify) {
@@ -280,10 +337,12 @@ async function askAiReply(event) {
 
 async function deliverReply(event, response, source, ruleId = null) {
   if (paused || !response) return;
+  const platform = event.platform || "tiktok";
   const item = {
     type: "suggestion",
     id: event.id,
     at: Date.now(),
+    platform,
     user: event.user?.name || "alguien",
     comment: event.text,
     response,
@@ -298,31 +357,30 @@ async function deliverReply(event, response, source, ruleId = null) {
   broadcast(item, ["panel"]);
 
   if (config.reply.mode !== "auto") return;
-  if (!config.tiktok.signApiKey || !config.tiktok.sessionId) {
-    if (!autoReplyWarned) {
-      autoReplyWarned = true;
-      notice(
-        "warn",
-        "Las respuestas automáticas necesitan clave de Euler Stream y cookie sessionid. Se muestran como sugerencia.",
-      );
+  if (!canAutoReply(platform)) {
+    if (!autoReplyWarned.has(platform)) {
+      autoReplyWarned.add(platform);
+      notice("warn", autoReplyWarning(platform));
     }
     return;
   }
   try {
-    const sent = await manager.sendMessage(response);
+    const sent = await managerFor(platform).sendMessage(response);
     item.sent = true;
     item.response = sent;
-    broadcast({ type: "suggestion-sent", id: event.id, sent: true }, ["panel"]);
+    broadcast({ type: "suggestion-sent", id: event.id, platform, sent: true }, ["panel"]);
   } catch (error) {
     item.error = error.message;
-    broadcast({ type: "suggestion-sent", id: event.id, sent: false, error: error.message }, ["panel"]);
-    notice("warn", `No pude responder en el chat: ${error.message}`);
+    broadcast({ type: "suggestion-sent", id: event.id, platform, sent: false, error: error.message }, ["panel"]);
+    notice("warn", `No pude responder en ${PLATFORM_LABELS[platform] || "el chat"}: ${error.message}`);
   }
 }
 
 function considerReply(event) {
   if (paused || !config.reply.enabled || event.hidden) return;
-  if (event.user?.username && event.user.username === config.tiktok.username) return;
+  const platform = event.platform || "tiktok";
+  const own = ownUsernameFor(platform);
+  if (own && String(event.user?.username || "").toLowerCase() === own) return;
 
   const rule = pickRule(event.text, config.reply, replyState, event.user?.id, event.at);
   if (rule) {
@@ -348,6 +406,7 @@ function handleEvent(raw, meta = {}) {
     id: raw.id,
     at: raw.at || Date.now(),
     kind: raw.kind,
+    platform: raw.platform || meta.platform || "tiktok",
     user: raw.user || { id: "", name: "alguien", username: "", avatar: "" },
     text: raw.text || "",
     gift: raw.gift || null,
@@ -515,7 +574,7 @@ async function handleApi(req, res, url) {
   }
 
   if (method === "GET" && url.pathname === "/api/health") {
-    sendJson(res, 200, { ok: true, version: VERSION, status: manager.snapshot().state });
+    sendJson(res, 200, { ok: true, version: VERSION, status: manager.snapshot().state, platforms: platformSnapshots() });
     return true;
   }
 
@@ -563,11 +622,20 @@ async function handleApi(req, res, url) {
   }
 
   if (method === "GET" && url.pathname === "/api/diagnostics") {
-    const [tiktok, signing] = await Promise.all([
+    const [tiktok, signing, twitchCheck, kickCheck] = await Promise.all([
       checkService("https://www.tiktok.com/"),
       checkService("https://api.eulerstream.com/"),
+      checkService("https://www.twitch.tv/"),
+      checkService("https://kick.com/"),
     ]);
-    sendJson(res, 200, { tiktok, signing, lastFailure: manager.snapshot().diagnostic });
+    sendJson(res, 200, {
+      tiktok,
+      signing,
+      twitch: twitchCheck,
+      kick: kickCheck,
+      lastFailure: manager.snapshot().diagnostic,
+      platforms: platformSnapshots(),
+    });
     return true;
   }
 
@@ -597,7 +665,9 @@ async function handleApi(req, res, url) {
       if (patch?.minecraft?.mobRules !== undefined) { mobRulesState = createMobRulesState(); minecraft.clearActions(); }
       if (!minecraftActive()) minecraft.clear();
       manager.updateConfig(config);
-      autoReplyWarned = false;
+      twitch.updateConfig(config);
+      kick.updateConfig(config);
+      autoReplyWarned.clear();
       broadcast({ type: "settings", config: publicConfig(config) });
       sendJson(res, 200, { ok: true, config: publicConfig(config) });
     } catch (error) {
@@ -620,16 +690,47 @@ async function handleApi(req, res, url) {
       }
       demo.stop();
       await manager.connect(config);
-      sendJson(res, 200, { ok: true, status: manager.snapshot() });
+      sendJson(res, 200, { ok: true, status: manager.snapshot(), platforms: platformSnapshots() });
     } catch (error) {
-      sendJson(res, 400, { error: error.message, status: manager.snapshot() });
+      sendJson(res, 400, { error: error.message, status: manager.snapshot(), platforms: platformSnapshots() });
     }
     return true;
   }
 
   if (method === "POST" && url.pathname === "/api/disconnect") {
     await manager.disconnect();
-    sendJson(res, 200, { ok: true, status: manager.snapshot() });
+    sendJson(res, 200, { ok: true, status: manager.snapshot(), platforms: platformSnapshots() });
+    return true;
+  }
+
+  const connectRoute = /^\/api\/connect\/(twitch|kick)$/.exec(url.pathname);
+  if (method === "POST" && connectRoute) {
+    const platform = connectRoute[1];
+    try {
+      const body = await readJson(req);
+      if (body?.channel) {
+        config = saveConfig(applySettings(config, {
+          [platform]: { channel: String(body.channel) },
+        }));
+        broadcast({ type: "settings", config: publicConfig(config) });
+      }
+      demo.stop();
+      const target = managerFor(platform);
+      target.updateConfig(config);
+      await target.connect(config);
+      sendJson(res, 200, { ok: true, status: target.snapshot(), platforms: platformSnapshots() });
+    } catch (error) {
+      sendJson(res, 400, { error: error.message, status: managerFor(platform).snapshot(), platforms: platformSnapshots() });
+    }
+    return true;
+  }
+
+  const disconnectRoute = /^\/api\/disconnect\/(twitch|kick)$/.exec(url.pathname);
+  if (method === "POST" && disconnectRoute) {
+    const platform = disconnectRoute[1];
+    const target = managerFor(platform);
+    await target.disconnect();
+    sendJson(res, 200, { ok: true, status: target.snapshot(), platforms: platformSnapshots() });
     return true;
   }
 
@@ -670,7 +771,9 @@ async function handleApi(req, res, url) {
       }
       config = saveConfig(applySettings(config, incoming));
       manager.updateConfig(config);
-      autoReplyWarned = false;
+      twitch.updateConfig(config);
+      kick.updateConfig(config);
+      autoReplyWarned.clear();
       broadcast({ type: "settings", config: publicConfig(config) });
       sendJson(res, 200, { ok: true, config: publicConfig(config) });
     } catch (error) {
@@ -732,8 +835,9 @@ async function handleApi(req, res, url) {
   if (method === "POST" && url.pathname === "/api/reply/send") {
     try {
       const body = await readJson(req);
-      const sent = await manager.sendMessage(String(body?.text || ""));
-      sendJson(res, 200, { ok: true, sent });
+      const platform = resolveReplyPlatform(body?.platform);
+      const sent = await managerFor(platform).sendMessage(String(body?.text || ""));
+      sendJson(res, 200, { ok: true, sent, platform });
     } catch (error) {
       sendJson(res, 400, { error: error.message });
     }
@@ -771,7 +875,7 @@ async function handleApi(req, res, url) {
               {
                 role: "system",
                 content:
-                  "Eres un copiloto de directos de TikTok. Eres breve, concreto y no inventas datos.",
+                  "Eres un copiloto de directos en TikTok, Twitch o Kick. Eres breve, concreto y no inventas datos.",
               },
               { role: "user", content: summaryPrompt(summary, sample) },
             ],
@@ -918,19 +1022,26 @@ server.on("upgrade", (req, socket, head) => {
 /* Arranque                                                            */
 /* ------------------------------------------------------------------ */
 
-manager.on("status", (status) => {
-  if (status.state === "connected" && !wasConnected) {
-    resetSession(false);
-    broadcast({ type: "reset" });
-    scheduleStats(true);
-  }
-  wasConnected = status.state === "connected";
-  broadcast({ type: "status", status });
-});
+function wireManager(platform, instance) {
+  instance.on("status", (status) => {
+    const connected = anyPlatformConnected();
+    if (connected && !wasAnyConnected) {
+      resetSession(false);
+      broadcast({ type: "reset" });
+      scheduleStats(true);
+    }
+    wasAnyConnected = connected;
+    broadcast({ type: "platform-status", platform, status });
+    if (platform === "tiktok") broadcast({ type: "status", status });
+  });
+  instance.on("live", (event) => handleEvent(event));
+  instance.on("system", ({ text }) => notice("info", `${PLATFORM_LABELS[platform]}: ${text}`));
+  instance.on("warning", ({ text }) => notice("warn", `${PLATFORM_LABELS[platform]}: ${text}`));
+}
 
-manager.on("live", (event) => handleEvent(event));
-manager.on("system", ({ text }) => notice("info", text));
-manager.on("warning", ({ text }) => notice("warn", text));
+wireManager("tiktok", manager);
+wireManager("twitch", twitch);
+wireManager("kick", kick);
 
 async function listen(port) {
   return new Promise((resolve, reject) => {
@@ -973,13 +1084,23 @@ async function main() {
       manager.connect(config).catch((error) => notice("warn", error.message));
     }, 1200);
   }
+  if (config.twitch.autoConnect && config.twitch.channel) {
+    setTimeout(() => {
+      twitch.connect(config).catch((error) => notice("warn", error.message));
+    }, 1600);
+  }
+  if (config.kick.autoConnect && config.kick.channel) {
+    setTimeout(() => {
+      kick.connect(config).catch((error) => notice("warn", error.message));
+    }, 2000);
+  }
 }
 
 const shutdown = async () => {
   log("Cerrando…");
   demo.stop();
   voice.stop();
-  await manager.disconnect().catch(() => {});
+  await Promise.allSettled([manager.disconnect(), twitch.disconnect(), kick.disconnect()]);
   for (const client of clients) {
     try {
       client.ws.close();

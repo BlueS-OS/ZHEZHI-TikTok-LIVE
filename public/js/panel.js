@@ -17,6 +17,11 @@ const store = {
 
 let config = null;
 let status = { state: "idle" };
+let platforms = {
+  tiktok: { state: "idle" },
+  twitch: { state: "idle" },
+  kick: { state: "idle" },
+};
 let stats = null;
 let votes = { a: 0, b: 0 };
 let events = [];
@@ -33,6 +38,7 @@ let rulesSaveTimer = null;
 let feedFrame = null;
 let ttsStatusTimer = null;
 let connectBusy = false;
+const platformBusy = { twitch: false, kick: false };
 let paused = false;
 let rehearsalTimer = null;
 let rehearsalResolve = null;
@@ -48,6 +54,25 @@ const STATUS = {
   error: { label: "Error de conexión", tone: "bad" },
 };
 
+const PLATFORM_LABELS = { tiktok: "TikTok", twitch: "Twitch", kick: "Kick" };
+const ACTIVE_STATES = new Set(["connected", "connecting", "reconnecting"]);
+const STATE_RANK = { connected: 6, connecting: 5, reconnecting: 4, error: 3, ended: 2, idle: 1 };
+
+function isPlatformActive(info) {
+  return ACTIVE_STATES.has(info?.state);
+}
+
+function anyPlatformConnected() {
+  return ["tiktok", "twitch", "kick"].some((key) => platforms[key]?.state === "connected");
+}
+
+function combinedStatus() {
+  return ["tiktok", "twitch", "kick"]
+    .map((key) => platforms[key] || { state: "idle" })
+    .sort((a, b) => (STATE_RANK[b.state] || 0) - (STATE_RANK[a.state] || 0))[0] || { state: "idle" };
+}
+
+
 /* ------------------------------------------------------------------ */
 /* API y WebSocket                                                     */
 /* ------------------------------------------------------------------ */
@@ -62,7 +87,11 @@ async function api(path, options = {}) {
     },
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || `Error ${response.status}`);
+  if (!response.ok) {
+    const error = new Error(data.error || `Error ${response.status}`);
+    error.data = data;
+    throw error;
+  }
   return data;
 }
 
@@ -104,6 +133,12 @@ function handleMessage(message) {
       break;
     case "status":
       status = message.status;
+      platforms.tiktok = message.status;
+      renderStatus();
+      break;
+    case "platform-status":
+      if (message.platform === "tiktok") status = message.status;
+      platforms[message.platform] = message.status;
       renderStatus();
       break;
     case "settings":
@@ -123,7 +158,10 @@ function handleMessage(message) {
       if (suggestions.length > 50) suggestions.length = 50;
       renderSuggestions();
       if (!$("#view-chat").classList.contains("is-active")) {
-        toast(`Nueva respuesta sugerida para ${message.user}`);
+        const where = message.platform && message.platform !== "tiktok"
+          ? ` · ${PLATFORM_LABELS[message.platform] || message.platform}`
+          : "";
+        toast(`Nueva respuesta sugerida para ${message.user}${where}`);
       }
       break;
     case "suggestion-sent": {
@@ -184,6 +222,7 @@ setInterval(() => {
 function applyState(data) {
   config = data.config;
   status = data.status || status;
+  platforms = data.platforms || { ...platforms, tiktok: status };
   stats = data.stats || stats;
   votes = data.votes || votes;
   events = (data.events || []).slice();
@@ -203,7 +242,7 @@ function applyState(data) {
   updateDemoUi(Boolean(data.demo));
   paused = Boolean(data.paused);
   renderPause();
-  $("#version-label").textContent = data.version || "0.1.4";
+  $("#version-label").textContent = data.version || "0.2.0";
   $("#node-label").textContent = data.node || "—";
   const base = overlayUrls.full ? overlayUrls.full.replace("overlay.html", "") : `${location.origin}/`;
   $("#overlay-base").textContent = base;
@@ -420,7 +459,8 @@ function bindPause() {
 }
 
 function renderStatus() {
-  const info = STATUS[status.state] || STATUS.idle;
+  const combined = combinedStatus();
+  const info = STATUS[combined.state] || STATUS.idle;
   const pill = $("#status-pill");
   pill.className = `pill ${info.tone}`.trim();
   $("#status-text").textContent = info.label;
@@ -428,21 +468,77 @@ function renderStatus() {
   const dot = $("#side-dot");
   dot.className = `dot ${info.tone === "live" ? "live" : info.tone}`.trim();
 
-  const user = status.username ? `@${status.username}` : "";
-  const room = status.roomId ? `· sala ${status.roomId}` : "";
-  const attempt = status.state === "reconnecting" ? `· intento ${status.attempt || 1}/5` : "";
-  $("#top-user").textContent = [user, room, attempt].filter(Boolean).join(" ");
-  $("#session-room").textContent = status.roomId ? `Sala ${status.roomId}` : status.username ? `@${status.username}` : "Sin sala";
+  const handles = [];
+  const tiktok = platforms.tiktok || { state: "idle" };
+  if (isPlatformActive(tiktok) && tiktok.username) handles.push(`@${tiktok.username}`);
+  for (const key of ["twitch", "kick"]) {
+    const platform = platforms[key] || { state: "idle" };
+    if (isPlatformActive(platform) && platform.username) {
+      handles.push(`${PLATFORM_LABELS[key]} ${platform.username}`);
+    }
+  }
+  const attempt = combined.state === "reconnecting" ? `· intento ${combined.attempt || 1}/5` : "";
+  $("#top-user").textContent = [...handles, attempt].filter(Boolean).join(" · ");
 
-  const connected = ["connected", "connecting", "reconnecting"].includes(status.state);
-  $("#btn-connect").disabled = connected || connectBusy;
-  $("#btn-connect").textContent = connected ? "Conectado" : "Conectar";
-  $("#btn-disconnect").hidden = !connected;
+  const sessionPlatform = ["tiktok", "twitch", "kick"].find((key) => isPlatformActive(platforms[key] || {}));
+  if (sessionPlatform === "tiktok") {
+    $("#session-room").textContent = tiktok.roomId ? `Sala ${tiktok.roomId}` : tiktok.username ? `@${tiktok.username}` : "Sin sala";
+  } else if (sessionPlatform) {
+    const current = platforms[sessionPlatform] || {};
+    $("#session-room").textContent = `${PLATFORM_LABELS[sessionPlatform]} · ${current.username || "—"}`;
+  } else {
+    $("#session-room").textContent = "Sin sala";
+  }
+
+  const tiktokActive = isPlatformActive(tiktok);
+  $("#btn-connect").disabled = tiktokActive || connectBusy;
+  $("#btn-connect").textContent = tiktok.state === "connected" ? "Conectado" : tiktokActive ? "Conectando…" : "Conectar";
+  $("#btn-disconnect").hidden = !tiktokActive;
 
   const errorBox = $("#connect-error");
-  if (status.error && ["error", "reconnecting"].includes(status.state)) {
+  if (tiktok.error && ["error", "reconnecting"].includes(tiktok.state)) {
     errorBox.hidden = false;
-    errorBox.textContent = status.error;
+    errorBox.textContent = tiktok.error;
+  } else {
+    errorBox.hidden = true;
+  }
+
+  renderPlatformStatus("twitch");
+  renderPlatformStatus("kick");
+}
+
+function renderPlatformStatus(platform) {
+  const info = platforms[platform] || { state: "idle" };
+  const label = STATUS[info.state] || STATUS.idle;
+  const statusEl = $(`#${platform}-status`);
+  const connectBtn = $(`#btn-${platform}-connect`);
+  const disconnectBtn = $(`#btn-${platform}-disconnect`);
+  if (!statusEl || !connectBtn || !disconnectBtn) return;
+
+  const active = isPlatformActive(info);
+  statusEl.dataset.state = info.state || "idle";
+  if (info.state === "connected") {
+    const host = platform === "twitch" ? "twitch.tv" : "kick.com";
+    const mode = platform === "twitch"
+      ? info.mode === "authenticated" ? " · con bot" : " · anónimo"
+      : info.mode === "polling" ? " · respaldo" : "";
+    statusEl.textContent = `En vivo · ${host}/${info.username || ""}${mode}`;
+  } else if (info.state === "reconnecting" && info.attempt) {
+    statusEl.textContent = `${label.label} · intento ${info.attempt}/5`;
+  } else {
+    statusEl.textContent = label.label;
+  }
+
+  const busy = platformBusy[platform];
+  connectBtn.disabled = active || busy;
+  connectBtn.textContent = info.state === "connected" ? "Conectado" : active ? "Conectando…" : "Conectar";
+  disconnectBtn.hidden = !active;
+
+  const errorBox = $(`#${platform}-error`);
+  if (!errorBox) return;
+  if (info.error && ["error", "reconnecting"].includes(info.state)) {
+    errorBox.hidden = false;
+    errorBox.textContent = info.error;
   } else {
     errorBox.hidden = true;
   }
@@ -460,7 +556,7 @@ function renderStats() {
 }
 
 function updateUptime() {
-  if (!stats?.startedAt || status.state === "idle") {
+  if (!stats?.startedAt || !anyPlatformConnected()) {
     $("#uptime").textContent = "";
     return;
   }
@@ -557,6 +653,7 @@ function syncSettings() {
     syncSettingControl(el);
   }
   updateVoiceControls();
+  updateOverlayBackgroundControls();
 
   const banned = $("#banned-words");
   if (banned && banned !== document.activeElement) {
@@ -569,6 +666,10 @@ function syncSettings() {
   $("#session-id").placeholder = hasSession ? "•••••••• guardada" : "No configurada";
   $("#ai-key").placeholder = config.ai.hasApiKey ? "•••••••• guardada" : "Sin clave";
   $("#tt-idc").value = config.tiktok.ttTargetIdc || "";
+  const twitchToken = $("#twitch-token");
+  if (twitchToken) twitchToken.placeholder = config.twitch.hasOAuthToken ? "•••••••• guardado" : "Sin token (solo lectura)";
+  const kickToken = $("#kick-token");
+  if (kickToken) kickToken.placeholder = config.kick.hasAccessToken ? "•••••••• guardado" : "Sin token (solo lectura)";
 
   const auto = config.reply.mode === "auto";
   const badge = $("#reply-mode-badge");
@@ -598,6 +699,7 @@ function bindSettings() {
       savePatch(patchFor(el.dataset.setting, value)).catch((error) => toast(error.message, "bad"));
     };
     el.addEventListener(eventName, () => {
+      if (el.dataset.setting === "overlay.backgroundMode") updateOverlayBackgroundControls();
       if (el.type === "range") updateOutput(el);
       clearTimeout(timer);
       timer = setTimeout(flush, el.type === "range" ? 120 : 500);
@@ -628,6 +730,11 @@ function bindSettings() {
   });
 }
 
+function updateOverlayBackgroundControls() {
+  const colorField = $("#overlay-background-color-field");
+  if (colorField) colorField.hidden = $(`[data-setting="overlay.backgroundMode"]`).value !== "color";
+}
+
 /* ------------------------------------------------------------------ */
 /* Conexión                                                            */
 /* ------------------------------------------------------------------ */
@@ -649,9 +756,13 @@ function bindConnection() {
         body: JSON.stringify({ username, roomId }),
       });
       status = data.status;
+      platforms.tiktok = data.status;
+      if (data.platforms) platforms = data.platforms;
       toast("Conexión iniciada", "good");
     } catch (error) {
-      status = { ...status, state: "error", error: error.message };
+      status = error.data?.status || { ...status, state: "error", error: error.message };
+      platforms.tiktok = status;
+      if (error.data?.platforms) platforms = error.data.platforms;
       toast(error.message, "bad");
     } finally {
       connectBusy = false;
@@ -699,6 +810,58 @@ function bindConnection() {
   $("#btn-reset-session").addEventListener("click", resetSession);
   $("#btn-reset-all").addEventListener("click", resetSession);
   $("#btn-reload").addEventListener("click", reloadState);
+}
+
+function bindPlatformConnection() {
+  for (const platform of ["twitch", "kick"]) {
+    const label = PLATFORM_LABELS[platform];
+    const input = $(`#${platform}-channel-input`);
+    const connect = async () => {
+      const channel = input.value.trim();
+      if (!channel) {
+        toast(`Escribe tu canal de ${label}`, "warn");
+        input.focus();
+        return;
+      }
+      platformBusy[platform] = true;
+      renderPlatformStatus(platform);
+      try {
+        const data = await api(`/api/connect/${platform}`, {
+          method: "POST",
+          body: JSON.stringify({ channel }),
+        });
+        platforms[platform] = data.status;
+        if (data.platforms) platforms = data.platforms;
+        toast(`Conexión con ${label} iniciada`, "good");
+      } catch (error) {
+        if (error.data?.platforms) platforms = error.data.platforms;
+        else if (error.data?.status) platforms[platform] = error.data.status;
+        toast(error.message, "bad");
+      } finally {
+        platformBusy[platform] = false;
+        renderStatus();
+      }
+    };
+    $(`#btn-${platform}-connect`).addEventListener("click", connect);
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") connect();
+    });
+    $(`#btn-${platform}-disconnect`).addEventListener("click", async () => {
+      platformBusy[platform] = true;
+      renderPlatformStatus(platform);
+      try {
+        const data = await api(`/api/disconnect/${platform}`, { method: "POST", body: "{}" });
+        platforms[platform] = data.status;
+        if (data.platforms) platforms = data.platforms;
+        toast(`${label} desconectado`);
+      } catch (error) {
+        toast(error.message, "bad");
+      } finally {
+        platformBusy[platform] = false;
+        renderStatus();
+      }
+    });
+  }
 }
 
 async function resetSession() {
@@ -902,7 +1065,7 @@ function makeMessage(event) {
     avatar.append(img);
   } else {
     avatar.textContent = event.kind === "gift" ? "🎁" : initials(event.user?.name);
-    avatar.style.background = `hsl(${hash(event.user?.name || "?") % 360} 22% 24%)`;
+    avatar.style.background = event.user?.color || `hsl(${hash(event.user?.name || "?") % 360} 22% 24%)`;
   }
 
   const body = document.createElement("div");
@@ -931,6 +1094,9 @@ function makeMessage(event) {
     tags.append(tag(`${event.diamonds} diamantes`, "gold"));
   }
   if (event.kind === "question") tags.append(tag("pregunta"));
+  if (event.platform && event.platform !== "tiktok") {
+    tags.append(tag(PLATFORM_LABELS[event.platform] || event.platform, "platform"));
+  }
   if (event.demo) tags.append(tag("demo"));
   if (event.hidden) {
     for (const reason of event.reasons || []) {
@@ -1078,6 +1244,9 @@ function renderSuggestions() {
     const meta = document.createElement("div");
     meta.className = "s-meta";
     meta.append(tag(item.source === "ai" ? "IA" : "regla"));
+    if (item.platform && item.platform !== "tiktok") {
+      meta.append(tag(PLATFORM_LABELS[item.platform] || item.platform, "platform"));
+    }
     if (item.sent) meta.append(tag("enviado", "gold"));
     if (item.error) meta.append(tag("fallo", "red"));
 
@@ -1094,7 +1263,7 @@ function renderSuggestions() {
       try {
         await api("/api/reply/send", {
           method: "POST",
-          body: JSON.stringify({ text: item.response }),
+          body: JSON.stringify({ text: item.response, platform: item.platform }),
         });
         item.sent = true;
         toast("Respuesta enviada", "good");
@@ -1290,6 +1459,27 @@ function bindSecrets() {
     }
   });
 
+  for (const button of $$("[data-save-platform]")) {
+    button.addEventListener("click", async () => {
+      const platform = button.dataset.savePlatform;
+      const field = platform === "twitch" ? "oauthToken" : "accessToken";
+      const input = $(`#${platform}-token`);
+      const token = input.value.trim();
+      if (!token) {
+        toast("Escribe el token antes de guardar", "warn");
+        input.focus();
+        return;
+      }
+      try {
+        await savePatch({ [platform]: { [field]: token } });
+        input.value = "";
+        toast(`Token de ${PLATFORM_LABELS[platform]} guardado`, "good");
+      } catch (error) {
+        toast(error.message, "bad");
+      }
+    });
+  }
+
   for (const button of $$("[data-clear]")) {
     button.addEventListener("click", async () => {
       const kind = button.dataset.clear;
@@ -1298,12 +1488,18 @@ function bindSecrets() {
           ? { tiktok: { clearSignApiKey: true } }
           : kind === "session"
             ? { tiktok: { clearSession: true } }
-            : { ai: { clearApiKey: true } };
+            : kind === "twitch"
+              ? { twitch: { clearOAuthToken: true } }
+              : kind === "kick"
+                ? { kick: { clearAccessToken: true } }
+                : { ai: { clearApiKey: true } };
       try {
         await savePatch(patch);
         $("#sign-key").value = "";
         $("#session-id").value = "";
         $("#ai-key").value = "";
+        $("#twitch-token").value = "";
+        $("#kick-token").value = "";
         toast("Borrado", "good");
       } catch (error) {
         toast(error.message, "bad");
@@ -2016,6 +2212,7 @@ async function init() {
   bindNav();
   bindSettings();
   bindConnection();
+  bindPlatformConnection();
   bindDemo();
   bindChat();
   bindRules();

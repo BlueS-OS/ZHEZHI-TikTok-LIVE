@@ -45,6 +45,17 @@ const DEFAULTS = {
     authenticateWs: false,
     autoConnect: false,
   },
+  twitch: {
+    channel: "",
+    botUsername: "",
+    oauthToken: "",
+    autoConnect: false,
+  },
+  kick: {
+    channel: "",
+    accessToken: "",
+    autoConnect: false,
+  },
   overlay: {
     alerts: true,
     chat: true,
@@ -66,6 +77,12 @@ const DEFAULTS = {
     alertNameSize: 25,
     captionSize: 21,
     performance: false,
+    accentColor: "#ebcd93",
+    textColor: "#f7f2e8",
+    customColors: false,
+    textGlow: false,
+    backgroundMode: "default",
+    backgroundColor: "#102830",
   },
   goals: {
     enabled: true,
@@ -102,6 +119,8 @@ const DEFAULTS = {
     voiceStudioPort: 3900,
     voiceStudioVoice: "default",
     voiceStudioModel: "tts-1",
+    voiceStudioSteps: 16,
+    voiceStudioLanguage: "auto",
     rate: 0,
     volume: 100,
     readChat: true,
@@ -157,6 +176,11 @@ const OVERLAY_POSITIONS = new Set([
   "bottom-right",
 ]);
 const CAPTION_POSITIONS = new Set(["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"]);
+const VOICE_STUDIO_LANGUAGES = new Set(["auto", "es", "en", "pt", "fr", "de", "it", "ja", "ko", "zh", "ar", "ru", "hi"]);
+
+function hexColor(value, fallback) {
+  return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? value.toLowerCase() : fallback;
+}
 
 function clone(value) {
   return structuredClone(value);
@@ -197,6 +221,14 @@ function text(value, fallback, max = 500) {
   return typeof value === "string" ? value.slice(0, max) : fallback;
 }
 
+function channelName(value, platform) {
+  let name = text(value, "", 200).trim();
+  const host = platform === "twitch" ? "twitch\\.tv" : `${platform}\\.com`;
+  const url = name.match(new RegExp(`${host}\\/([\\w.-]+)`, "i"));
+  if (url) name = url[1];
+  return name.replace(/^@+/, "").replace(/[/?#].*$/, "").trim().toLowerCase();
+}
+
 function normalizeRule(rule, index) {
   if (!isPlainObject(rule)) return null;
   const match = MATCH_TYPES.has(rule.match) ? rule.match : "contains";
@@ -226,6 +258,17 @@ export function normalizeConfig(raw) {
       authenticateWs: bool(merged.tiktok.authenticateWs, false),
       autoConnect: bool(merged.tiktok.autoConnect, false),
     },
+    twitch: {
+      channel: channelName(merged.twitch.channel, "twitch"),
+      botUsername: text(merged.twitch.botUsername, "", 120).replace(/^@+/, "").trim().toLowerCase(),
+      oauthToken: text(merged.twitch.oauthToken, "", 500).trim(),
+      autoConnect: bool(merged.twitch.autoConnect, false),
+    },
+    kick: {
+      channel: channelName(merged.kick.channel, "kick"),
+      accessToken: text(merged.kick.accessToken, "", 800).trim(),
+      autoConnect: bool(merged.kick.autoConnect, false),
+    },
     overlay: {
       alerts: bool(merged.overlay.alerts, true),
       chat: bool(merged.overlay.chat, true),
@@ -253,6 +296,13 @@ export function normalizeConfig(raw) {
       alertNameSize: num(merged.overlay.alertNameSize, 25, 14, 44),
       captionSize: num(merged.overlay.captionSize, 21, 12, 40),
       performance: bool(merged.overlay.performance, false),
+      accentColor: hexColor(merged.overlay.accentColor, "#ebcd93"),
+      textColor: hexColor(merged.overlay.textColor, "#f7f2e8"),
+      customColors: bool(merged.overlay.customColors, false),
+      textGlow: bool(merged.overlay.textGlow, false),
+      backgroundMode: ["default", "transparent", "color"].includes(merged.overlay.backgroundMode)
+        ? merged.overlay.backgroundMode : "default",
+      backgroundColor: hexColor(merged.overlay.backgroundColor, "#102830"),
     },
     goals: {
       enabled: bool(merged.goals.enabled, true),
@@ -306,6 +356,8 @@ export function normalizeConfig(raw) {
       voiceStudioPort: num(merged.tts.voiceStudioPort, 3900, 1024, 65535),
       voiceStudioVoice: text(merged.tts.voiceStudioVoice, "default", 120),
       voiceStudioModel: text(merged.tts.voiceStudioModel, "tts-1", 120),
+      voiceStudioSteps: Math.round(num(merged.tts.voiceStudioSteps, 16, 16, 64) / 8) * 8,
+      voiceStudioLanguage: VOICE_STUDIO_LANGUAGES.has(merged.tts.voiceStudioLanguage) ? merged.tts.voiceStudioLanguage : "auto",
       rate: num(merged.tts.rate, 0, -50, 100),
       volume: num(merged.tts.volume, 100, 0, 100),
       readChat: bool(merged.tts.readChat, true),
@@ -384,6 +436,10 @@ export function publicConfig(cfg) {
   copy.tiktok.sessionId = "";
   copy.tiktok.hasSignApiKey = Boolean(cfg.tiktok.signApiKey);
   copy.tiktok.hasSession = Boolean(cfg.tiktok.sessionId && cfg.tiktok.ttTargetIdc);
+  copy.twitch.oauthToken = "";
+  copy.twitch.hasOAuthToken = Boolean(cfg.twitch.oauthToken);
+  copy.kick.accessToken = "";
+  copy.kick.hasAccessToken = Boolean(cfg.kick.accessToken);
   copy.ai.apiKey = "";
   copy.ai.hasApiKey = Boolean(cfg.ai.apiKey);
   return copy;
@@ -411,6 +467,18 @@ export function applySettings(cfg, patch) {
     if (patch.ai.clearApiKey) merged.ai.apiKey = "";
     delete merged.ai.hasApiKey;
     delete merged.ai.clearApiKey;
+  }
+  if (patch.twitch) {
+    if (!patch.twitch.oauthToken) merged.twitch.oauthToken = cfg.twitch.oauthToken;
+    if (patch.twitch.clearOAuthToken) merged.twitch.oauthToken = "";
+    delete merged.twitch.hasOAuthToken;
+    delete merged.twitch.clearOAuthToken;
+  }
+  if (patch.kick) {
+    if (!patch.kick.accessToken) merged.kick.accessToken = cfg.kick.accessToken;
+    if (patch.kick.clearAccessToken) merged.kick.accessToken = "";
+    delete merged.kick.hasAccessToken;
+    delete merged.kick.clearAccessToken;
   }
   return normalizeConfig(merged);
 }

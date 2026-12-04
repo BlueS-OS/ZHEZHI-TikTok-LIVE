@@ -50,6 +50,9 @@ export async function voiceStudioSpeech(text, options = {}, fetchImpl = fetch) {
       voice: options.voice || "default",
       response_format: "wav",
       speed: Math.max(0.25, Math.min(4, 1 + (Number(options.rate) || 0) / 100)),
+      num_step: Math.round(Math.max(16, Math.min(64, Number(options.steps) || 16)) / 8) * 8,
+      ...(["es", "en", "pt", "fr", "de", "it", "ja", "ko", "zh", "ar", "ru", "hi"].includes(options.language)
+        ? { language: options.language } : {}),
     }),
     signal: AbortSignal.timeout(120_000),
   }, options.port, fetchImpl);

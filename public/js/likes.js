@@ -1,3 +1,5 @@
+import { applyOverlayTheme } from "./overlay-theme.js";
+
 const total = document.querySelector("#likes-total");
 const last = document.querySelector("#likes-last");
 let retries = 0;
@@ -9,7 +11,12 @@ function showCount(value) {
 async function loadCount() {
   try {
     const response = await fetch("/api/state", { headers: { "X-Directo": "1" } });
-    if (response.ok) showCount((await response.json()).stats.likes);
+    if (response.ok) {
+      const state = await response.json();
+      showCount(state.stats.likes);
+      applyOverlayTheme(state.config?.overlay);
+      document.body.classList.toggle("performance", state.config?.overlay?.performance === true);
+    }
   } catch {
     // Conserva el último valor mientras se reconecta.
   }
@@ -23,6 +30,10 @@ function connect() {
     let data;
     try { data = JSON.parse(message.data); } catch { return; }
     if (data.type === "stats") showCount(data.stats?.likes);
+    if (data.type === "settings") {
+      applyOverlayTheme(data.config?.overlay);
+      document.body.classList.toggle("performance", data.config?.overlay?.performance === true);
+    }
     if (data.type === "event" && data.event?.kind === "like") {
       last.textContent = `Último: ${data.event.user?.name || "alguien"}`;
     }

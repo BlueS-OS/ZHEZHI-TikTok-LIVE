@@ -1,0 +1,84 @@
+/* Los colores originales permanecen intactos hasta activar la paleta personalizada. */
+body.custom-colors .alert,
+body.custom-colors .board,
+body.custom-colors .goal-card {
+  --tone: var(--theme-accent);
+  --tone-soft: color-mix(in srgb, var(--theme-accent) 15%, transparent);
+}
+body.custom-colors .likes-counter {
+  background: radial-gradient(140% 160% at 100% 0%, color-mix(in srgb, var(--theme-accent) 18%, transparent), transparent 56%),
+    linear-gradient(140deg, rgba(34, 44, 40, 0.95), rgba(14, 20, 19, 0.94));
+}
+body.custom-colors .likes-total {
+  background: none;
+  color: var(--paper);
+  -webkit-text-fill-color: currentColor;
+}
+body.custom-colors .likes-label,
+body.custom-colors .likes-counter::before { color: var(--theme-accent); }
+body.custom-colors .likes-counter::before { background: var(--theme-accent); }
+body.custom-colors .caption-text { color: var(--paper); }
+
+body.text-glow:not(.performance) .alert-name,
+body.text-glow:not(.performance) .chat-line .who,
+body.text-glow:not(.performance) .chat-line .what,
+body.text-glow:not(.performance) .caption-user,
+body.text-glow:not(.performance) .caption-text,
+body.text-glow:not(.performance) .likes-total,
+body.text-glow:not(.performance) .goal-current,
+body.text-glow:not(.performance) .goals-title,
+body.text-glow:not(.performance) .board h1,
+body.text-glow:not(.performance) .board .name {
+  text-shadow: 0 0 10px color-mix(in srgb, var(--theme-accent, #ebcd93) 65%, transparent), 0 0 22px color-mix(in srgb, var(--theme-accent, #ebcd93) 35%, transparent);
+}
+body.text-glow:not(.performance) .chat-line .who {
+  text-shadow: 0 0 9px currentColor, 0 0 18px currentColor;
+}
+
+/* Solo las tarjetas cambian de fondo: el lienzo de OBS sigue transparente. */
+body.background-transparent .alert,
+body.background-transparent .chat-line,
+body.background-transparent .captions,
+body.background-transparent .likes-counter,
+body.background-transparent .goals-head,
+body.background-transparent .goal-card,
+body.background-transparent .board {
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+body.background-transparent .alert.tier-4 { animation: none; }
+body.background-transparent .alert.tier-2,
+body.background-transparent .alert.tier-3,
+body.background-transparent.performance .alert,
+body.background-transparent.performance .goal-card,
+body.background-transparent.performance .goals-head { box-shadow: none; }
+
+/* Las filas, avatares y placas también tienen rellenos propios. */
+body.background-transparent .board .rank,
+body.background-transparent .board .rank:hover,
+body.background-transparent .board .rank-1,
+body.background-transparent .board .seal,
+body.background-transparent .board .avatar,
+body.background-transparent .board .score,
+body.background-transparent .goals-head .session-clock,
+body.background-transparent .goal-card .goal-icon,
+body.background-transparent .goal-empty,
+body.background-transparent .caption-seal,
+body.background-transparent .alert-art {
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+body.background-transparent .board .rank-1::after { background: none; }
+
+body.background-color .alert,
+body.background-color .chat-line,
+body.background-color .captions,
+body.background-color .likes-counter,
+body.background-color .goals-head,
+body.background-color .goal-card,
+body.background-color .board {
+  background: var(--theme-background);
+  backdrop-filter: none;
+}

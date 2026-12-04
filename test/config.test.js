@@ -84,3 +84,49 @@ test("quita la arroba del usuario", () => {
   const cfg = normalizeConfig({ tiktok: { username: "@MiCanal" } });
   assert.equal(cfg.tiktok.username, "MiCanal");
 });
+
+test("normaliza los canales de Twitch y Kick desde URLs", () => {
+  const cfg = normalizeConfig({
+    twitch: { channel: "https://twitch.tv/MiCanal?x=1", botUsername: "@Bot" },
+    kick: { channel: "https://kick.com/MiCanal" },
+  });
+  assert.equal(cfg.twitch.channel, "micanal");
+  assert.equal(cfg.twitch.botUsername, "bot");
+  assert.equal(cfg.kick.channel, "micanal");
+  assert.equal(cfg.twitch.autoConnect, false);
+  assert.equal(cfg.kick.autoConnect, false);
+});
+
+test("no expone los tokens de Twitch y Kick en la configuración pública", () => {
+  const base = defaultConfig();
+  base.twitch.oauthToken = "oauth:secreto";
+  base.kick.accessToken = "token-secreto";
+  const pub = publicConfig(base);
+  assert.equal(pub.twitch.oauthToken, "");
+  assert.equal(pub.kick.accessToken, "");
+  assert.equal(pub.twitch.hasOAuthToken, true);
+  assert.equal(pub.kick.hasAccessToken, true);
+});
+
+test("conserva y borra los tokens de Twitch y Kick con las banderas", () => {
+  const base = defaultConfig();
+  base.twitch.oauthToken = "oauth:secreto";
+  base.kick.accessToken = "token-secreto";
+
+  const kept = applySettings(base, {
+    twitch: { channel: "nuevo", oauthToken: "" },
+    kick: { channel: "nuevo", accessToken: "" },
+  });
+  assert.equal(kept.twitch.oauthToken, "oauth:secreto");
+  assert.equal(kept.kick.accessToken, "token-secreto");
+  assert.equal(kept.twitch.channel, "nuevo");
+  assert.equal(kept.kick.channel, "nuevo");
+
+  const cleared = applySettings(base, {
+    twitch: { clearOAuthToken: true },
+    kick: { clearAccessToken: true },
+  });
+  assert.equal(cleared.twitch.oauthToken, "");
+  assert.equal(cleared.kick.accessToken, "");
+});
+
