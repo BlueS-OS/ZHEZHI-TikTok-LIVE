@@ -29,6 +29,18 @@ En **Conexión** puedes añadir también un canal de Twitch y otro de Kick. Cada
 - **Kick:** escribe el canal sin `@` (o pega su URL) y pulsa **Conectar**. Zhezhi usa el chat en tiempo real de Kick y, si no recibe credenciales, lee el historial como respaldo. Para responder, guarda en **Ajustes → Kick** un token de la API con el permiso `chat:write`; sin él, las respuestas se quedan en sugerencia.
 - Las casillas **Conectar solo al arrancar** de cada tarjeta permiten recuperar la conexión al abrir Zhezhi. Los tokens se guardan en `config.json`, nunca se muestran en el panel ni se incluyen en la exportación de ajustes.
 
+### Retos creativos: dibuja o modela con tu chat
+
+El menú del panel agrupa las herramientas en **En directo**, **Estudio e interacción**, **Asistente** y **Sistema**. En **Overlay**, usa los apartados **Fuentes y vista previa**, **Diseño y metas**, **Contenido y pruebas**, **Interacción** y **Audio y vídeo** para trabajar sin ver todos los ajustes a la vez. El panel recuerda el último apartado; las fuentes individuales se despliegan bajo la URL principal.
+
+En **Retos creativos**, escoge Dibujo o Blender, una inspiración (Fantasía, WuWa o Cozy) y entre 1 y 180 minutos. Pulsa **Generar y abrir votación** para mostrar dos propuestas originales; no descarga recursos ni necesita IA o conexión con Blender.
+
+El chat de TikTok, Twitch y Kick puede votar con `!a` o `!b`: un voto por usuario y plataforma, con posibilidad de cambiarlo. Los comentarios ocultos no cuentan. Mientras esta votación está abierta, esos comandos no activan la votación habitual ni sus acciones de Minecraft. La pausa general de Zhezhi suspende la recepción de votos; el tiempo del reto tiene su propio botón de pausa.
+
+Pulsa **Elegir más votado** (si hay empate, elige A o B manualmente) y después **Iniciar / continuar**. El temporizador admite pausa y continúa correctamente si recargas el panel. Copia la URL de la sección a una fuente de navegador en OBS o LIVE Studio: `http://127.0.0.1:5180/creative.html` (800 × 500 recomendado). Muestra propuestas, votos, reto elegido y tiempo, sin audio; al limpiar el reto queda invisible.
+
+Los retos y votos viven en memoria: se pierden al cerrar Zhezhi, pero no al reiniciar los contadores o conectar una plataforma. Generar otro reto reemplaza el anterior, previa confirmación. Esta primera versión no incluye historial, imágenes ni sorpresas a mitad del reto.
+
 ### Audios opcionales de seguidores, regalos y «me gusta»
 
 En **Overlay → Audios para seguidores, regalos y me gusta**, carga por separado un MP3 o WAV (máximo 12 MB) para cada evento. Activa **Audios personalizados** para que suenen en el panel y el overlay; puedes desactivar cada tipo o ajustar el volumen. Los botones **Escuchar** prueban el archivo aunque la opción esté desactivada; **Seguidor**, **Regalo** y **Me gusta** en Pruebas simulan el evento completo. Los archivos quedan en `data/alerts` en tu PC. Los «me gusta» tienen su propia alerta visual y sonido, como máximo una vez cada 8 segundos para no saturar el directo.

@@ -34,6 +34,7 @@ import { createMinecraftBridge } from "./src/minecraft.js";
 import { createMobRulesState, hasActiveGiftMobRule, matchMobRules } from "./src/mob-rules.js";
 import { shouldAnnounceLike } from "./src/like-alert.js";
 import { socialAnnouncement } from "./src/voice-announcements.js";
+import { createCreative, creativeSnapshot, creativeAction, applyCreativeVote } from "./src/creative.js";
 
 const VERSION = "0.2.0";
 const PUBLIC_DIR = path.join(ROOT, "public");
@@ -48,6 +49,7 @@ const log = (message) => {
 let config = loadConfig();
 let stats = createStats();
 let interactions = createInteractions();
+const creative = createCreative();
 const minecraft = createMinecraftBridge();
 let mobRulesState = createMobRulesState();
 const events = [];
@@ -136,6 +138,7 @@ function publicState() {
     platforms: platformSnapshots(),
     stats: statsSnapshot(stats),
     votes: interactionSnapshot(interactions),
+    creative: creativeSnapshot(creative),
     minecraftOnline: minecraft.online(),
     events: events.slice(0, 120),
     suggestions: suggestions.slice(0, 20),
@@ -157,6 +160,7 @@ function overlayUrls() {
     clean: `${base}?alerts=0&chat=0&captions=1`,
     likes: `http://127.0.0.1:${actualPort}/likes.html`,
     goal: `http://127.0.0.1:${actualPort}/goal.html`,
+    creative: `http://127.0.0.1:${actualPort}/creative.html`,
     topBoth: `http://127.0.0.1:${actualPort}/leaderboard.html`,
     topLikes: `http://127.0.0.1:${actualPort}/leaderboard.html?board=likes`,
     topGifts: `http://127.0.0.1:${actualPort}/leaderboard.html?board=gifts`,
@@ -481,6 +485,10 @@ function handleEvent(raw, meta = {}) {
 
 function triggerInteraction(event) {
   if (paused) return;
+  if (creative.phase === "voting" && event.kind === "chat" && /^\s*!(a|b)\s*$/i.test(event.text || "")) {
+    if (applyCreativeVote(creative, event)) broadcast({ type: "creative", creative: creativeSnapshot(creative) });
+    return;
+  }
   const result = applyInteraction(interactions, event, config.interactions);
   if (result) {
     broadcast({ type: "interaction", interaction: result });
@@ -570,6 +578,17 @@ async function handleApi(req, res, url) {
 
   if (method === "GET" && url.pathname === "/api/state") {
     sendJson(res, 200, publicState());
+    return true;
+  }
+
+  if (method === "POST" && url.pathname === "/api/creative") {
+    try {
+      const snapshot = creativeAction(creative, await readJson(req));
+      broadcast({ type: "creative", creative: snapshot });
+      sendJson(res, 200, { creative: snapshot });
+    } catch (error) {
+      sendJson(res, 400, { error: error.message });
+    }
     return true;
   }
 

@@ -9,6 +9,10 @@
   <link rel="icon" type="image/svg+xml" href="/assets/zhezhi-mark.svg">
   <link rel="stylesheet" href="/css/panel.css">
   <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/creative.css">
+  <link rel="stylesheet" href="/css/workspace.css">
+  <script type="module" src="/js/creative.js"></script>
+  <script type="module" src="/js/workspace.js"></script>
 </head>
 <body>
 <div class="ambient" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -26,6 +30,7 @@
     <div class="nav-carousel">
       <button class="nav-carousel-arrow" type="button" data-nav-direction="previous" aria-label="Ver secciones anteriores">‹</button>
     <nav class="nav" aria-label="Secciones del panel">
+      <span class="nav-group-label">En directo</span>
       <button class="nav-item is-active" data-view="connect">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 3v4M15 3v4M7 7h10v5a5 5 0 0 1-10 0V7Z"/><path d="M12 17v4"/></svg>
         <span>Conexión</span>
@@ -39,14 +44,20 @@
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
         <span>Resumen</span>
       </button>
+      <span class="nav-group-label">Estudio e interacción</span>
       <button class="nav-item" data-view="overlay">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg>
         <span>Overlay</span>
+      </button>
+      <button class="nav-item" data-view="creative">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m16 3 5 5-11 11-7 2 2-7L16 3Z"/><path d="m14 5 5 5"/></svg>
+        <span>Retos creativos</span>
       </button>
       <button class="nav-item" data-view="minecraft">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 10h18M10 10v11M14 3v7"/></svg>
         <span>Minecraft</span>
       </button>
+      <span class="nav-group-label">Asistente</span>
       <button class="nav-item" data-view="voice">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></svg>
         <span>Voz</span>
@@ -59,6 +70,7 @@
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>
         <span>Moderación</span>
       </button>
+      <span class="nav-group-label">Sistema</span>
       <button class="nav-item" data-view="settings">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></svg>
         <span>Ajustes</span>
@@ -101,14 +113,74 @@
 
     <div class="views">
 
+      <section class="view" id="view-creative">
+        <div class="view-head">
+          <div>
+            <div class="workspace-kicker">Estudio e interacción</div>
+            <h1>Retos creativos</h1>
+            <p>Tu comunidad elige. Tú le das forma en dibujo o Blender.</p>
+          </div>
+          <a class="btn ghost small" href="/creative.html" target="_blank" rel="noreferrer">Ver overlay ↗</a>
+        </div>
+        <div class="creative-workspace">
+        <div class="card creative-setup">
+          <div class="card-eyebrow">01 · Prepara la sesión</div>
+          <h2>¿Qué creamos hoy?</h2>
+          <div class="creative-fields">
+            <label class="field">Actividad
+              <select id="creative-mode"><option value="drawing">Dibujo</option><option value="blender">Blender · modelado 3D</option></select>
+            </label>
+            <label class="field">Inspiración
+              <select id="creative-theme"><option value="fantasy">Fantasía</option><option value="wuwa">Inspirado en WuWa</option><option value="cozy">Cozy · acogedor</option></select>
+            </label>
+          </div>
+          <label class="field" for="creative-minutes">Duración en minutos (1–180)</label>
+          <input id="creative-minutes" type="number" min="1" max="180" value="30">
+          <button class="btn primary creative-generate" id="creative-generate">Generar y abrir votación</button>
+          <p class="hint">El chat participa con <code>!a</code> o <code>!b</code>.</p>
+          <details class="workspace-help">
+            <summary>Cómo funcionan los votos</summary>
+            <p class="hint">Mientras esta votación esté abierta, !a / !b votan solo aquí, no en las acciones de espectadores. Un voto por usuario y plataforma; se puede cambiar. Los mensajes ocultos no cuentan.</p>
+          </details>
+        </div>
+        <div class="card creative-stage" id="creative-stage">
+          <div class="creative-stage-head"><span class="workspace-kicker">02 · En directo</span><button class="btn ghost small" id="creative-reset">Limpiar reto</button></div>
+          <div class="card-eyebrow" id="creative-status">Sin reto</div>
+          <h2 id="creative-title">Tu próximo reto empieza aquí</h2>
+          <p class="hint" id="creative-empty">Prepara la actividad y genera dos propuestas. Aquí verás los votos del chat y controlarás el tiempo del reto ganador.</p>
+          <div class="creative-options" id="creative-options"></div>
+          <strong class="creative-clock" id="creative-clock" role="timer">30:00</strong>
+          <div id="creative-controls">
+            <div class="creative-vote-actions">
+            <button class="btn" data-creative-action="choose" data-choice="winner" disabled>Elegir más votado</button>
+            <button class="btn ghost" data-creative-action="choose" data-choice="0" disabled>Elegir A</button>
+            <button class="btn ghost" data-creative-action="choose" data-choice="1" disabled>Elegir B</button>
+            </div>
+            <div class="creative-timer-actions">
+            <button class="btn primary" data-creative-action="start" disabled>Iniciar / continuar</button>
+            <button class="btn ghost" data-creative-action="pause" disabled>Pausar tiempo</button>
+            </div>
+          </div>
+          <p id="creative-message" class="hint" role="status" aria-live="polite"></p>
+        </div>
+        </div>
+        <details class="card creative-broadcast workspace-help">
+          <summary><span>03 · Llévalo a tu directo</span><small>URL para OBS / LIVE Studio</small></summary>
+          <p class="hint">Añade esta URL como fuente de navegador (800 × 500 recomendado). Es transparente, sin audio y se oculta cuando no hay reto.</p>
+          <label class="field" for="creative-url">URL de retos creativos</label>
+          <div class="copy-row"><input id="creative-url" readonly><button class="btn ghost" id="creative-copy">Copiar</button></div>
+          <p class="hint">Los retos son temporales y se pierden al cerrar Zhezhi. Generar otro reto reemplaza el actual.</p>
+        </details>
+      </section>
+
       <!-- ============================ CONEXIÓN ============================ -->
       <section class="view is-active" id="view-connect">
         <div class="welcome-hero">
           <img class="hero-branch" src="/assets/plum-branch.svg" alt="" aria-hidden="true">
           <div class="welcome-copy">
             <span class="welcome-kicker">TALLER DE TINTA <span>·</span> EN DIRECTO</span>
-            <h1>Cada voz deja <em>su trazo.</em></h1>
-            <p>Escucha a tu comunidad, lee el chat y da forma a cada alerta. Tu directo, con el sello de Zhezhi.</p>
+            <h1>Tu directo, <em>en orden.</em></h1>
+            <p>Conecta tus plataformas y prepara tu sesión. El chat, las alertas y tus retos, en un mismo lugar.</p>
             <div class="welcome-points"><span><b>01</b> Chat en vivo</span><span><b>02</b> Voz y alertas</span><span><b>03</b> Tu propio ritmo</span></div>
           </div>
           <div class="welcome-art" aria-hidden="true">
@@ -362,6 +434,14 @@
           </div>
         </div>
 
+        <nav class="workspace-sections" aria-label="Apartados de Overlay" hidden>
+          <button type="button" data-overlay-section="sources" aria-pressed="true">Fuentes y vista previa</button>
+          <button type="button" data-overlay-section="design" aria-pressed="false">Diseño y metas</button>
+          <button type="button" data-overlay-section="content" aria-pressed="false">Contenido y pruebas</button>
+          <button type="button" data-overlay-section="interactions" aria-pressed="false">Interacción</button>
+          <button type="button" data-overlay-section="media" aria-pressed="false">Audio y vídeo</button>
+        </nav>
+        <div data-overlay-pane="sources">
         <div class="grid two">
           <div class="card">
             <div class="card-eyebrow">Fuente de navegador</div>
@@ -370,6 +450,8 @@
               <label>Todo (alertas + chat + subtítulos)</label>
               <div class="copy-row"><input readonly id="url-full"><button class="btn tiny" data-copy="url-full">Copiar</button></div>
             </div>
+            <details class="workspace-help overlay-extra-sources">
+              <summary>Fuentes individuales y contadores</summary>
             <div class="url-row">
               <label>Solo alertas</label>
               <div class="copy-row"><input readonly id="url-alerts"><button class="btn tiny" data-copy="url-alerts">Copiar</button></div>
@@ -403,6 +485,7 @@
               <div class="copy-row"><input readonly id="url-top-gifts"><button class="btn tiny" data-copy="url-top-gifts">Copiar</button></div>
             </div>
             <p class="hint">Los tops se calculan con eventos recibidos durante esta sesión. El top de donadores usa diamantes de regalos, no dinero real; no incluye datos anteriores a esta versión.</p>
+            </details>
             <p class="hint">Si LIVE Studio ofrece fuente de página web, pega la URL allí. Si no, deja Zhezhi abierto para escuchar la voz en el panel. En OBS: Fuentes → + → Navegador → pega la URL → 1920×1080.</p>
           </div>
 
@@ -416,6 +499,8 @@
           </div>
         </div>
 
+        </div>
+        <div data-overlay-pane="design">
         <div class="grid two">
           <div class="card">
             <div class="card-eyebrow">Escena</div>
@@ -544,6 +629,8 @@
           </div>
         </div>
 
+        </div>
+        <div data-overlay-pane="content">
         <div class="grid two">
           <div class="card">
             <div class="card-eyebrow">Contenido</div>
@@ -598,6 +685,8 @@
           </div>
         </div>
 
+        </div>
+        <div data-overlay-pane="interactions">
         <div class="card">
           <div class="card-eyebrow">Participación · opcional</div>
           <h2>Acciones de espectadores</h2>
@@ -628,6 +717,8 @@
           <p class="hint">Los efectos tienen un límite de una animación cada 8 segundos por tipo. Los sonidos son independientes de tus MP3/WAV y vídeos; desactívalos si se superponen.</p>
         </div>
 
+        </div>
+        <div data-overlay-pane="media">
         <div class="card overlay-media-card">
           <div class="card-eyebrow">Opcional · sin reemplazar la voz</div>
           <h2>Audios para seguidores, regalos y me gusta</h2>
@@ -700,6 +791,7 @@
           <label class="switch top-gap"><input type="checkbox" data-setting="customVideo.sound"><span>Reproducir también el sonido del vídeo</span></label>
           <div id="video-preview" class="video-preview" aria-label="Vista previa del vídeo"></div>
           <p class="hint">Si usas también un MP3/WAV para el mismo evento, sonarán ambos: desactiva su audio o desmarca el sonido del vídeo para evitar duplicación. El chroma funciona mejor con fondo uniforme. La vista previa no activa el vídeo en el directo.</p>
+        </div>
         </div>
       </section>
 
